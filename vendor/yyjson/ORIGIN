@@ -1,0 +1,4 @@
+Copied from ijl/orjson tag 3.13.0, include/yyjson/{yyjson.c,yyjson.h}.
+The MIT license and copyright notice are at the start of both files.
+The local reader enables NUMBER_AS_RAW to preserve the package's numeric
+conversion for negative zero, integer overflow and decimal rounding.

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "immutablejson"
+version = "0.1.0"
+description = "JSON deserialization into immutable Python values"
+readme = "README.md"
+requires-python = ">=3.15"
+license = "MIT"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Rust",
+]
+
+[tool.maturin]
+module-name = "immutablejson._immutablejson"
+python-source = "."
+features = ["pyo3/extension-module"]
