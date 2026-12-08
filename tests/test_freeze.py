@@ -64,14 +64,39 @@ class FreezeTests(unittest.TestCase):
         source[0][1][1]["items"].clear()
         self.assertEqual(result[0][0], (1, (2, frozendict({"items": (3,)}))))
 
+    def test_frozendict_with_mixed_nested_values(self):
+        mutable = [2]
+        source = frozendict(
+            {"wrapped": [frozendict({"items": (1, {"deep": mutable})})]}
+        )
+        result = freeze(source)
+        mutable.clear()
+        self.assertIsNot(result, source)
+        self.assertEqual(
+            result,
+            frozendict({"wrapped": (frozendict({"items": (1, frozendict({"deep": (2,)}))}),)}),
+        )
+
     def test_invalid(self):
-        for obj in ({1: 1}, [()], (object(),), b'hello', set(), object()):
+        for obj in (
+            {1: 1},
+            frozendict({1: 1}),
+            [()],
+            (object(),),
+            b'hello',
+            set(),
+            object(),
+        ):
             with self.assertRaises(TypeError):
                 freeze(obj)
         cyclic = []
         cyclic.append({"again": cyclic})
         with self.assertRaises(RecursionError):
             freeze(cyclic)
+        frozen_cycle = []
+        frozen_cycle.append(frozendict({"again": frozen_cycle}))
+        with self.assertRaises(RecursionError):
+            freeze(frozen_cycle)
         obj = None
         for _ in range(128):
             obj = [obj]

@@ -12,9 +12,10 @@ assert isinstance(result["scores"], tuple)
 
 `loads` accepts `str` or UTF-8 `bytes`. Objects at every nesting level are immutable `frozendict` values; arrays are immutable tuples. Invalid UTF-8 and malformed JSON raise `ValueError`; unsupported input types raise `TypeError`.
 
-`freeze(value, /)` accepts a decoded tree of built-in JSON values. It preserves
-string keys and scalars by identity, converts lists and tuples to tuples, and
-converts dictionaries to `frozendict`, recursively.
+`freeze(value, /)` accepts a decoded tree of built-in JSON values, including
+`frozendict`. It preserves string keys and scalars by identity, converts lists
+and tuples to tuples, and converts dictionaries and `frozendict` values to
+`frozendict`, recursively.
 Unsupported types and non-string keys raise `TypeError`. Cycles and more than
 128 nested containers raise `RecursionError`.
 
