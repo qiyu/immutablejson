@@ -27,10 +27,6 @@ jobs:
             runner: macos-15-intel
             target: x86_64
             manylinux: "off"
-          - name: macos-aarch64
-            runner: macos-latest
-            target: aarch64
-            manylinux: "off"
           - name: windows-x86_64
             runner: windows-latest
             target: x64
