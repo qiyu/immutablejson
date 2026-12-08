@@ -1,0 +1,99 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform.name }} distributions
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - name: linux-x86_64
+            runner: ubuntu-latest
+            target: x86_64
+            manylinux: "2014"
+          - name: linux-aarch64
+            runner: ubuntu-latest
+            target: aarch64
+            manylinux: "2014"
+          - name: macos-x86_64
+            runner: macos-15-intel
+            target: x86_64
+            manylinux: "off"
+          - name: macos-aarch64
+            runner: macos-latest
+            target: aarch64
+            manylinux: "off"
+          - name: windows-x86_64
+            runner: windows-latest
+            target: x64
+            manylinux: "off"
+          - name: windows-aarch64
+            runner: windows-11-arm
+            target: aarch64
+            manylinux: "off"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: v1.16.0
+          target: ${{ matrix.platform.target }}
+          manylinux: ${{ matrix.platform.manylinux }}
+          args: --release --locked --compatibility pypi --find-interpreter --out dist
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dist-${{ matrix.platform.name }}
+          path: dist
+          if-no-files-found: error
+
+  sdist:
+    name: Build source distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: v1.16.0
+          command: sdist
+          args: --out dist
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dist-sdist
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    name: Publish distributions
+    needs: [build, sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/immutablejson
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
