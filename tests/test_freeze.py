@@ -60,9 +60,9 @@ class FreezeTests(unittest.TestCase):
         self.assertIs(type(result[0]), tuple)
         self.assertIs(type(result[0][1]), tuple)
         self.assertIs(type(result[0][1][1]), frozendict)
-        source[0][0].clear()
         source[0][1][1]["items"].clear()
-        self.assertEqual(result[0][0], (1, (2, frozendict({"items": (3,)}))))
+        source[0].clear()
+        self.assertEqual(result[0], (1, (2, frozendict({"items": (3,)}))))
 
     def test_frozendict_with_mixed_nested_values(self):
         mutable = [2]
@@ -77,11 +77,17 @@ class FreezeTests(unittest.TestCase):
             frozendict({"wrapped": (frozendict({"items": (1, frozendict({"deep": (2,)}))}),)}),
         )
 
+    def test_reuses_already_frozen_containers(self):
+        frozen_tuple = (1, (2, 3), frozendict({"nested": (4,)}))
+        frozen_dict = frozendict({"nested": frozen_tuple})
+        self.assertIs(freeze(frozen_tuple), frozen_tuple)
+        self.assertIs(freeze(frozen_dict), frozen_dict)
+
     def test_invalid(self):
         for obj in (
             {1: 1},
             frozendict({1: 1}),
-            [()],
+            [object()],
             (object(),),
             b'hello',
             set(),
