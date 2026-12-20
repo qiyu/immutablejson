@@ -27,6 +27,26 @@ result = immutablejson.freeze(orjson.loads(b'{"scores":[10,20]}'))
 assert result == frozendict(scores=(10, 20))
 ```
 
+`thaw(value, /)` recursively converts built-in tuples to lists and built-in
+`frozendict` objects to dictionaries, preserving keys and insertion order.
+It returns all other objects unchanged, including subclasses of these types.
+Recursion stops at existing lists and dictionaries, so they remain shared
+with the input. More than 128 nested containers to convert raises
+`RecursionError`.
+
+```python
+import immutablejson
+
+frozen = immutablejson.loads('{"scores":[10,20]}')
+editable = immutablejson.thaw(frozen)
+editable["scores"].append(30)
+assert frozen["scores"] == (10, 20)
+
+existing = {"scores": (10, 20)}
+assert immutablejson.thaw(existing) is existing
+assert existing["scores"] == (10, 20)
+```
+
 ## Build from source
 
 Install Python 3.15, Rust, and maturin, then run:

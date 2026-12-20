@@ -8,6 +8,7 @@ use std::{cell::RefCell, fmt};
 mod freeze;
 mod objects;
 mod tape;
+mod thaw;
 
 struct Builder<'py, 'de> {
     py: Python<'py>,
@@ -140,5 +141,6 @@ fn loads(py: Python<'_>, data: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 fn _immutablejson(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(freeze::freeze, module)?)?;
     module.add_function(wrap_pyfunction!(loads, module)?)?;
+    module.add_function(wrap_pyfunction!(thaw::thaw, module)?)?;
     Ok(())
 }
