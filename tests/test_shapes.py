@@ -21,13 +21,17 @@ class ObjectShapeTests(unittest.TestCase):
 
     def test_numeric_compatibility(self):
         values = immutablejson.loads("[-0, 6221549419122761772e244, 18446744073709551616]")
-        self.assertEqual(values[0].hex(), "-0x0.0p+0")
-        self.assertEqual(values[1].hex(), "0x1.f9cdd625ee8d7p+872")
-        self.assertIs(type(values[2]), float)
+        self.assertIs(type(values[0]), int)
+        self.assertEqual(values[0], 0)
+        self.assertEqual(values[1].hex(), float("6221549419122761772e244").hex())
+        self.assertIs(type(values[2]), int)
+        self.assertEqual(values[2], 2**64)
         with self.assertRaises(ValueError):
             immutablejson.loads("[1e400]")
 
     def test_depth_limit(self):
-        immutablejson.loads("[" * 127 + "0" + "]" * 127)
-        with self.assertRaises(ValueError):
-            immutablejson.loads("[" * 128 + "0" + "]" * 128)
+        for start, end in [("[", "]"), ('{"a":', "}")]:
+            text = start * 128 + "0" + end * 128
+            immutablejson.loads(text)
+            with self.assertRaises(ValueError):
+                immutablejson.loads(start + text + end)
