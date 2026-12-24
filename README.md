@@ -10,7 +10,14 @@ assert result == frozendict({"name": "Ada", "scores": (10, 20)})
 assert isinstance(result["scores"], tuple)
 ```
 
-`loads` accepts `str` or UTF-8 `bytes`. Objects at every nesting level are immutable `frozendict` values; arrays are immutable tuples. Invalid UTF-8 and malformed JSON raise `ValueError`; unsupported input types raise `TypeError`.
+`loads` accepts `str` or UTF-8 `bytes`. Objects at every nesting level are immutable `frozendict` values; arrays are immutable tuples. Invalid UTF-8, malformed JSON, and nesting beyond 128 containers raise
+`ValueError`. A Python string containing unpaired surrogate code points raises
+`UnicodeEncodeError`. Unsupported input types raise `TypeError`.
+
+Integer tokens, including `-0`, produce exact Python integers subject to Python's
+decimal digit limit. Numbers with a decimal point or exponent produce floats.
+Negative floating-point zero retains its sign. Overflow to infinity raises
+`ValueError`.
 
 `freeze(value, /)` accepts a decoded tree of built-in JSON values, including
 `frozendict`. It preserves string keys and scalars by identity, converts lists

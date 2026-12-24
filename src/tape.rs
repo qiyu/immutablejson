@@ -1,6 +1,13 @@
 // Layout of yyjson_val from the pinned yyjson.h. Container offsets count bytes.
-use super::*;
+use crate::{limits::MAX_DEPTH, objects::Shapes};
 use pyo3::ffi;
+use pyo3::{
+    IntoPyObjectExt,
+    exceptions::{PyMemoryError, PyValueError},
+    prelude::*,
+    types::{PyInt, PyString},
+};
+use std::ffi::{CStr, c_char};
 #[repr(C)]
 struct Node {
     tag: u64,
@@ -11,8 +18,17 @@ union Payload {
     string: *const u8,
     _alignment: u64,
 }
+#[repr(C)]
+#[derive(Default)]
+struct ReadError {
+    code: u32,
+    msg: *const c_char,
+    pos: usize,
+}
+
 unsafe extern "C" {
-    fn ij_parse(s: *const u8, n: usize) -> *mut std::ffi::c_void;
+    fn ij_out_of_memory(err: *const ReadError) -> bool;
+    fn ij_parse(s: *const u8, n: usize, err: *mut ReadError) -> *mut std::ffi::c_void;
     fn ij_root(doc: *mut std::ffi::c_void) -> *const Node;
     fn ij_free(doc: *mut std::ffi::c_void);
 }
@@ -23,25 +39,84 @@ impl Drop for Doc {
     }
 }
 
-pub(super) fn parse(py: Python<'_>, text: &str) -> Option<PyResult<Py<PyAny>>> {
-    let p = unsafe { ij_parse(text.as_ptr(), text.len()) };
+struct Builder<'py, 'doc> {
+    py: Python<'py>,
+    shapes: Shapes,
+    strings: [Option<(&'doc str, Py<PyString>)>; 256],
+}
+
+impl<'doc> Builder<'_, 'doc> {
+    fn string(&mut self, text: &'doc str) -> PyResult<Py<PyAny>> {
+        if text.len() > 32 {
+            return text.into_py_any(self.py);
+        }
+        let slot = text
+            .bytes()
+            .fold(0u8, |h, b| h.wrapping_mul(31).wrapping_add(b)) as usize;
+        if let Some((cached, key)) = &self.strings[slot] {
+            if *cached == text {
+                return Ok(key.clone_ref(self.py).into_any());
+            }
+        }
+        let key = PyString::new(self.py, text).unbind();
+        self.strings[slot] = Some((text, key.clone_ref(self.py)));
+        Ok(key.into_any())
+    }
+}
+
+// yyjson has already checked the JSON number grammar.
+fn number(py: Python<'_>, token: &str) -> PyResult<Py<PyAny>> {
+    if token.contains(['.', 'e', 'E']) {
+        let n = token
+            .parse::<f64>()
+            .map_err(|_| PyValueError::new_err("invalid JSON: invalid number"))?;
+        if !n.is_finite() {
+            return Err(PyValueError::new_err("invalid JSON: number out of range"));
+        }
+        return n.into_py_any(py);
+    }
+    if token.starts_with('-') {
+        if let Ok(n) = token.parse::<i64>() {
+            return n.into_py_any(py);
+        }
+    } else if let Ok(n) = token.parse::<u64>() {
+        return n.into_py_any(py);
+    }
+    // Python's int constructor honors the interpreter's decimal digit limit.
+    Ok(py.get_type::<PyInt>().call1((token,))?.unbind())
+}
+
+pub(super) fn parse(py: Python<'_>, text: &str) -> PyResult<Py<PyAny>> {
+    let mut err = ReadError::default();
+    let p = unsafe { ij_parse(text.as_ptr(), text.len(), &mut err) };
     if p.is_null() {
-        return None;
+        if unsafe { ij_out_of_memory(&err) } {
+            return Err(PyMemoryError::new_err("yyjson allocation failed"));
+        }
+        // yyjson error messages are static null-terminated strings.
+        let message = if err.msg.is_null() {
+            "parse failed".into()
+        } else {
+            unsafe { CStr::from_ptr(err.msg) }.to_string_lossy()
+        };
+        return Err(PyValueError::new_err(format!(
+            "invalid JSON: {message} at byte {}",
+            err.pos
+        )));
     }
     let doc = Doc(p);
-    let b = Builder {
+    let mut b = Builder {
         py,
-        shapes: Default::default(),
-        strings: RefCell::new(std::array::from_fn(|_| None)),
-        error: Default::default(),
+        shapes: Shapes::default(),
+        strings: std::array::from_fn(|_| None),
     };
-    Some(unsafe { read(&b, ij_root(doc.0), 0) }.map(|(value, _)| value))
+    unsafe { read(&mut b, ij_root(doc.0), 0) }.map(|(value, _)| value)
 }
 
 // Every cursor comes from this live document. Children immediately follow each
 // container, and recursively reading one value advances past its entire subtree.
 unsafe fn read<'a>(
-    b: &Builder<'_, 'a>,
+    b: &mut Builder<'_, 'a>,
     cursor: *const Node,
     depth: usize,
 ) -> PyResult<(Py<PyAny>, *const Node)> {
@@ -54,27 +129,16 @@ unsafe fn read<'a>(
         1 => {
             let bytes = unsafe { std::slice::from_raw_parts(node.payload.string, len) };
             let token = unsafe { std::str::from_utf8_unchecked(bytes) };
-            if let Ok(n) = token.parse::<u64>() {
-                n.into_py_any(py)?
-            } else {
-                let n: serde_json::Number = serde_json::from_str(token)
-                    .map_err(|e| PyValueError::new_err(format!("invalid JSON: {e}")))?;
-                if let Some(n) = n.as_i64() {
-                    n.into_py_any(py)?
-                } else {
-                    n.as_f64().expect("JSON number fits f64").into_py_any(py)?
-                }
-            }
+            number(py, token)?
         }
         2 => py.None(),
         3 => (kind == 11).into_py_any(py)?,
         5 => {
             let bytes = unsafe { std::slice::from_raw_parts(node.payload.string, len) };
             let s = unsafe { std::str::from_utf8_unchecked(bytes) };
-            b.visit_borrowed_str::<serde_json::Error>(s)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?
+            b.string(s)?
         }
-        6 | 7 if depth >= 127 => {
+        6 | 7 if depth >= MAX_DEPTH => {
             return Err(PyValueError::new_err(
                 "invalid JSON: recursion limit exceeded",
             ));
@@ -106,7 +170,7 @@ unsafe fn read<'a>(
                 next = end;
                 entries.push((k, item));
             }
-            b.shapes.borrow_mut().freeze(py, entries)?
+            b.shapes.freeze(py, entries)?
         }
         _ => return Err(PyValueError::new_err("invalid JSON: unexpected node")),
     };

@@ -1,3 +1,4 @@
+use crate::limits::MAX_DEPTH;
 use pyo3::exceptions::PyRecursionError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFrozenDict, PyList, PyTuple};
@@ -10,7 +11,7 @@ pub fn thaw(value: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
 
 fn thaw_value(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Py<PyAny>> {
     let next_depth = || {
-        if depth >= 128 {
+        if depth >= MAX_DEPTH {
             Err(PyRecursionError::new_err(
                 "thaw() exceeded 128 nested containers",
             ))
