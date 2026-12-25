@@ -87,7 +87,7 @@ fn freeze_entries(
             .clone()
             .unbind());
     }
-    shapes.freeze_existing(py, entries)
+    shapes.freeze(py, entries)
 }
 
 fn freeze_sequence(

@@ -1,23 +1,33 @@
 # immutablejson
 
-`immutablejson` is a Python 3.15+ JSON deserialization package implemented in Rust. With `loads`, JSON arrays become tuples recursively, JSON objects become built-in `frozendict` instances, and JSON scalars become their corresponding Python values.
+`immutablejson` converts JSON-compatible Python objects between mutable and
+immutable forms. It uses Rust and PyO3 and requires Python 3.15 or later for
+the built-in `frozendict` type.
 
 ```python
-import immutablejson
+import json
+from immutablejson import freeze, thaw
 
-result = immutablejson.loads(b'{"name":"Ada","scores":[10, 20]}')
-assert result == frozendict({"name": "Ada", "scores": (10, 20)})
-assert isinstance(result["scores"], tuple)
+data = freeze(json.loads('{"name":"Ada","scores":[10,20]}'))
+assert data == frozendict(name="Ada", scores=(10, 20))
+
+editable = thaw(data)
+editable["scores"].append(30)
+assert data["scores"] == (10, 20)
+assert freeze(editable)["scores"] == (10, 20, 30)
 ```
 
-`loads` accepts `str` or UTF-8 `bytes`. Objects at every nesting level are immutable `frozendict` values; arrays are immutable tuples. Invalid UTF-8, malformed JSON, and nesting beyond 128 containers raise
-`ValueError`. A Python string containing unpaired surrogate code points raises
-`UnicodeEncodeError`. Unsupported input types raise `TypeError`.
+## Migrating from 0.2.x
 
-Integer tokens, including `-0`, produce exact Python integers subject to Python's
-decimal digit limit. Numbers with a decimal point or exponent produce floats.
-Negative floating-point zero retains its sign. Overflow to infinity raises
-`ValueError`.
+Version 0.3.0 removes `immutablejson.loads()`. Replace
+`immutablejson.loads(text)` with `freeze(json.loads(text))`.
+Your decoder handles text encoding, JSON syntax, numeric precision and
+parse errors. Passing a string directly to `freeze()` returns that string.
+
+You can also use `freeze(orjson.loads(text))` with orjson, or
+`freeze(response.json())` with an HTTP response.
+
+## API
 
 `freeze(value, /)` accepts a decoded tree of built-in JSON values, including
 `frozendict`. It preserves string keys and scalars by identity, converts lists
@@ -25,14 +35,6 @@ and tuples to tuples, and converts dictionaries and `frozendict` values to
 `frozendict`, recursively.
 Unsupported types and non-string keys raise `TypeError`. Cycles and more than
 128 nested containers raise `RecursionError`.
-
-```python
-import orjson
-import immutablejson
-
-result = immutablejson.freeze(orjson.loads(b'{"scores":[10,20]}'))
-assert result == frozendict(scores=(10, 20))
-```
 
 `thaw(value, /)` recursively converts built-in tuples to lists and built-in
 `frozendict` objects to dictionaries, preserving keys and insertion order.
@@ -42,15 +44,10 @@ with the input. More than 128 nested containers to convert raises
 `RecursionError`.
 
 ```python
-import immutablejson
-
-frozen = immutablejson.loads('{"scores":[10,20]}')
-editable = immutablejson.thaw(frozen)
-editable["scores"].append(30)
-assert frozen["scores"] == (10, 20)
+from immutablejson import thaw
 
 existing = {"scores": (10, 20)}
-assert immutablejson.thaw(existing) is existing
+assert thaw(existing) is existing
 assert existing["scores"] == (10, 20)
 ```
 

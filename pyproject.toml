@@ -4,8 +4,8 @@ build-backend = "maturin"
 
 [project]
 name = "immutablejson"
-version = "0.2.1"
-description = "JSON deserialization into immutable Python values"
+version = "0.3.0"
+description = "Recursive conversion between mutable and immutable JSON-compatible Python objects"
 readme = "README.md"
 requires-python = ">=3.15"
 license = "MIT"

@@ -1,43 +1,11 @@
 import gc
-import json
 import random
-import sys
 import unittest
 
-from immutablejson import freeze, loads
+from immutablejson import freeze, thaw
 
 
 class CorrectnessTests(unittest.TestCase):
-    def test_exact_numbers(self):
-        for token in ["18446744073709551617", "-9223372036854775809", "9" * 500,
-                      "123456789012345602e-18", "-0.0", "-1e-500", "1.7976931348623157e308"]:
-            with self.subTest(token=token):
-                expected = json.loads(token)
-                actual = loads(token)
-                self.assertIs(type(actual), type(expected))
-                if isinstance(expected, float):
-                    self.assertEqual(actual.hex(), expected.hex())
-                else:
-                    self.assertEqual(actual, expected)
-
-    def test_integer_limit(self):
-        previous = sys.get_int_max_str_digits()
-        try:
-            limit = sys.int_info.str_digits_check_threshold
-            sys.set_int_max_str_digits(limit)
-            self.assertEqual(loads("9" * limit), 10**limit - 1)
-            with self.assertRaises(ValueError):
-                loads("[" + "9" * (limit + 1) + "]")
-        finally:
-            sys.set_int_max_str_digits(previous)
-
-    def test_encoding_and_parse_errors(self):
-        with self.assertRaises(UnicodeEncodeError):
-            loads('"\ud800"')
-        for text in ["", "[1,]", "01", "1e", "NaN", "true false", r'"\ud800"']:
-            with self.assertRaisesRegex(ValueError, r"invalid JSON: .+ at byte \d+"):
-                loads(text)
-
     def test_list_snapshot(self):
         # A GC callback may run while the children are being converted.
         source = [[i] for i in range(5000)]
@@ -63,7 +31,7 @@ class CorrectnessTests(unittest.TestCase):
         self.assertEqual(source, [])
         self.assertEqual(result, expected)
 
-    def test_random_json(self):
+    def test_random_round_trips(self):
         rng = random.Random(42)
 
         def generate(depth):
@@ -80,6 +48,6 @@ class CorrectnessTests(unittest.TestCase):
                 return [generate(depth - 1) for _ in range(4)]
             return {str(i): generate(depth - 1) for i in range(4)}
 
-        for i in range(300):
-            text = json.dumps(generate(5), ensure_ascii=bool(i % 2))
-            self.assertEqual(loads(text.encode()), freeze(json.loads(text)))
+        for _ in range(300):
+            source = generate(5)
+            self.assertEqual(thaw(freeze(source)), source)

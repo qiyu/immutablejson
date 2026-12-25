@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from immutablejson import freeze, loads
+from immutablejson import freeze
 
 
 class FreezeTests(unittest.TestCase):
@@ -24,18 +24,14 @@ class FreezeTests(unittest.TestCase):
             self.assertEqual(len(obj[key]), 6)
         self.assertEqual(freeze([]), ())
 
-    def test_matches_loads(self):
-        text = '{"a":[{},[],{"b":[1,true,null]}]}'
-        def compare(a, b):
-            self.assertIs(type(a), type(b))
-            self.assertEqual(a, b)
-            if type(a) is tuple:
-                for x, y in zip(a, b):
-                    compare(x, y)
-            elif type(a) is frozendict:
-                for key in a:
-                    compare(a[key], b[key])
-        compare(freeze(json.loads(text)), loads(text))
+    def test_decoded_json(self):
+        source = json.loads('{"a":[{},[],{"b":[1,true,null]}]}')
+        result = freeze(source)
+        self.assertIs(type(result), frozendict)
+        self.assertIs(type(result["a"]), tuple)
+        self.assertIs(type(result["a"][0]), frozendict)
+        self.assertIs(type(result["a"][2]), frozendict)
+        self.assertEqual(result["a"], (frozendict(), (), frozendict(b=(1, True, None))))
 
     def test_scalar_prefix_and_nested_list(self):
         label = "field".upper()

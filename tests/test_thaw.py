@@ -1,13 +1,13 @@
 import json
 import unittest
 
-from immutablejson import freeze, loads, thaw
+from immutablejson import freeze, thaw
 
 
 class ThawTests(unittest.TestCase):
     def test_round_trip(self):
         text = '{"items":[{},[],{"scores":[1,true,null]}]}'
-        frozen = loads(text)
+        frozen = freeze(json.loads(text))
         result = thaw(frozen)
         self.assertEqual(result, json.loads(text))
         self.assertIs(type(result), dict)
@@ -16,7 +16,7 @@ class ThawTests(unittest.TestCase):
         self.assertIs(type(result["items"][1]), list)
         self.assertEqual(freeze(result), frozen)
         result["items"][2]["scores"].append(4)
-        self.assertEqual(frozen, loads(text))
+        self.assertEqual(frozen["items"][2]["scores"], (1, True, None))
         self.assertIs(thaw(result), result)
 
     def test_keys_and_scalars(self):
